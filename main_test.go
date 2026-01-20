@@ -1,12 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCafeNegative(t *testing.T) {
@@ -46,5 +48,78 @@ func TestCafeWhenOk(t *testing.T) {
 		handler.ServeHTTP(response, req)
 
 		assert.Equal(t, http.StatusOK, response.Code)
+	}
+}
+
+func TestCafeCount(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+
+	city := "moscow"
+
+	requests := []struct {
+		count int // передаваемое значение count
+		want  int // ожидаемое количество кафе в ответе
+	}{
+		{0, 0},
+		{1, 1},
+		{2, 2},
+		{100, len(cafeList[city])},
+	}
+	for _, v := range requests {
+		url := fmt.Sprintf("/cafe?city=%s&count=%d", city, v.count)
+
+		response := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", url, nil)
+		handler.ServeHTTP(response, req)
+
+		require.Equal(t, http.StatusOK, response.Code)
+
+		body := response.Body.String()
+		if v.want == 0 {
+			require.Empty(t, body)
+			return
+		}
+		cafes := strings.Split(body, ",")
+
+		assert.Equal(t, v.want, len(cafes))
+	}
+}
+
+func TestCafeSearch(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+
+	city := "moscow"
+
+	requests := []struct {
+		search    string // передаваемое значение search
+		wantCount int    // ожидаемое количество кафе в ответе
+	}{
+		{"фасоль", 0},
+		{"кофе", 2},
+		{"вилка", 1},
+	}
+	for _, v := range requests {
+		url := fmt.Sprintf("/cafe?city=%s&search=%s", city, v.search)
+
+		response := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", url, nil)
+		handler.ServeHTTP(response, req)
+
+		require.Equal(t, http.StatusOK, response.Code)
+
+		body := response.Body.String()
+		if v.wantCount == 0 {
+			require.Empty(t, body)
+			return
+		}
+
+		cafes := strings.Split(body, ",")
+		for _, s := range cafes {
+			if !strings.Contains(strings.ToLower(strings.TrimSpace(s)), strings.ToLower(strings.TrimSpace(v.search))) == false {
+				t.Errorf("Cafe '%s' does not contain the search string '%s'", s, v.search)
+			}
+		}
+
+		assert.Equal(t, v.wantCount, len(cafes))
 	}
 }
